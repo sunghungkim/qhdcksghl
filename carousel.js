@@ -44,7 +44,7 @@ function buildCarousel(slides, opts) {
 
   const slide = (s, clone) => {
     const f = mk('figure', 'slide');
-    const im = mk('img'); im.src = s.src; im.alt = clone ? '' : (s.alt || ''); im.style.objectPosition = s.pos || '50% 50%'; if (s.fit) im.style.objectFit = s.fit; if (s.filter) im.style.filter = s.filter; im.draggable = false;
+    const im = mk('img'); im.src = s.src; im.alt = s.alt || '봉불사 · 봉찬회 사진'; im.style.objectPosition = s.pos || '50% 50%'; if (s.fit) im.style.objectFit = s.fit; if (s.filter) im.style.filter = s.filter; im.draggable = false;
     if (clone) f.setAttribute('aria-hidden', 'true');
     f.append(im); return f;
   };
