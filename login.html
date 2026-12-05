@@ -41,6 +41,8 @@
   .tabs { display: flex; gap: 8px; }
   .tabbtn { flex: 1; min-height: 48px; padding: 8px 14px; font: inherit; font-weight: 700; border: 1.5px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); cursor: pointer; }
   .tabbtn.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .verify { display: grid; gap: 10px; padding: 14px; border-radius: 12px; background: #eef6f1; border: 1px dashed #7fb5a6; }
+  .verify[hidden] { display: none; }
   .admin-link { text-align: center; margin: 0; }
   .admin-link button { background: none; border: 0; padding: 8px 12px; font: inherit; font-size: .95rem; color: var(--muted); text-decoration: underline; cursor: pointer; }
   .admin-card { display: grid; gap: 14px; padding: 22px; background: var(--sand); border: 1px solid var(--line); border-radius: 16px; }
@@ -114,6 +116,12 @@
               <p class="sub">이름, 전화번호와 <b>간편 비밀번호(숫자 4~8자리)</b>를 정해 주세요. 한 번만 가입하시면 됩니다.</p>
               <label class="f">이름<input id="s-name" type="text" autocomplete="name" required maxlength="50"></label>
               <label class="f">전화번호<input id="s-phone" type="tel" inputmode="numeric" autocomplete="tel" required maxlength="20" placeholder="예: 010-1234-5678"></label>
+              <!-- 문자 인증: 관리자가 인증 기능을 켰을 때만 보입니다 (sms_options) -->
+              <div id="s-verify" class="verify" hidden>
+                <button class="btn ghost" type="button" id="s-sendcode">인증번호 문자로 받기</button>
+                <label class="f">인증번호 (문자로 받은 숫자 6자리)<input id="s-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6자리 숫자"></label>
+                <div class="msg" id="s-codemsg" role="status"></div>
+              </div>
               <label class="f">비밀번호 (숫자 4~8자리)<input id="s-pw" type="password" inputmode="numeric" autocomplete="new-password" required maxlength="8" pattern="[0-9]{4,8}" placeholder="숫자만 4~8자리"></label>
               <label class="f">비밀번호 확인<input id="s-pw2" type="password" inputmode="numeric" autocomplete="new-password" required maxlength="8" pattern="[0-9]{4,8}" placeholder="한 번 더 입력"></label>
               <div id="s-consent"></div>
@@ -271,6 +279,39 @@
     if (!waitTimer) go.disabled = false;
   });
 
+  /* ---------- 회원가입 문자 인증 (관리자가 켰을 때만 칸이 보임) ---------- */
+  let verifyOn = false;
+  rpc('sms_options', {}).then((o) => { verifyOn = !!(o && o.verify); $('s-verify').hidden = !verifyOn; }).catch(() => {});
+  let codeTimer = null;
+  function codeCooldown(btn, seconds) {
+    clearInterval(codeTimer);
+    let left = seconds; btn.disabled = true;
+    const paint = () => { btn.textContent = left > 0 ? '다시 받기 (' + left + '초 뒤)' : '인증번호 문자로 다시 받기'; };
+    paint();
+    codeTimer = setInterval(() => { left -= 1; paint(); if (left <= 0) { clearInterval(codeTimer); btn.disabled = false; } }, 1000);
+  }
+  $('s-sendcode').addEventListener('click', async () => {
+    const btn = $('s-sendcode'), msg = $('s-codemsg');
+    const digits = $('s-phone').value.replace(/\D/g, '');
+    if (!/^01[016789][0-9]{7,8}$/.test(digits)) { say(msg, '휴대폰 번호를 정확히 입력해 주세요. (예: 010-1234-5678)', 'err'); $('s-phone').focus(); return; }
+    btn.disabled = true; say(msg, '인증번호 문자를 보내는 중…');
+    try {
+      const res = await fetch(SUPABASE_URL + '/functions/v1/send-code', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify({ phone: digits }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (j.ok) { say(msg, '문자로 인증번호를 보냈습니다. 5분 안에 아래 칸에 입력해 주세요.', 'ok'); $('s-code').focus(); codeCooldown(btn, 60); return; }
+      const why = j.reason;
+      if (why === 'too_many') say(msg, '인증번호를 너무 자주 요청하셨습니다. 10분쯤 뒤에 다시 눌러 주세요.', 'err');
+      else if (why === 'too_many_today') say(msg, '오늘은 더 이상 인증번호를 받을 수 없습니다. 전화(02-387-8578)로 문의해 주세요.', 'err');
+      else if (why === 'bad_phone') say(msg, '휴대폰 번호를 정확히 입력해 주세요.', 'err');
+      else say(msg, '지금은 인증번호 문자를 보낼 수 없습니다. 잠시 뒤에 다시 시도하시거나 전화(02-387-8578)로 문의해 주세요.', 'err');
+    } catch (e) {
+      say(msg, '인증번호 문자를 보내지 못했습니다. 잠시 뒤에 다시 시도해 주세요.', 'err');
+    }
+    btn.disabled = false;
+  });
+
   /* ---------- 회원가입 (이름 + 전화번호 + 숫자 비밀번호 4~8자리) ---------- */
   $('signup-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -281,9 +322,11 @@
     if (!/^[0-9]{4,8}$/.test(pw)) { say(msg, '비밀번호는 숫자 4~8자리로 입력해 주세요.', 'err'); $('s-pw').focus(); return; }
     if (pw !== pw2) { say(msg, '비밀번호 확인이 같지 않습니다. 다시 입력해 주세요.', 'err'); $('s-pw2').focus(); return; }
     if (!consent.isChecked()) { say(msg, '개인정보 수집·이용에 동의해 주세요. (체크칸을 눌러 주세요)', 'err'); consent.focus(); return; }
+    const code = $('s-code').value.replace(/\D/g, '');
+    if (verifyOn && code.length !== 6) { say(msg, '먼저 「인증번호 문자로 받기」를 누르고, 문자로 받은 숫자 6자리를 입력해 주세요.', 'err'); $('s-code').focus(); return; }
     go.disabled = true; say(msg, '가입하는 중…');
     try {
-      const r = await rpc('member_signup', { p_name: name, p_phone: phone, p_password: pw, p_consent: true });
+      const r = await rpc('member_signup', { p_name: name, p_phone: phone, p_password: pw, p_consent: true, p_code: verifyOn ? code : null });
       if (r && r.ok) {
         saveMember(r, phone);
         $('s-pw').value = ''; $('s-pw2').value = '';
@@ -295,6 +338,10 @@
       if (why === 'already_member') say(msg, '이미 가입된 이름·전화번호입니다. 위의 로그인에서 비밀번호로 로그인해 주세요. (비밀번호를 잊으셨으면 02-387-8578로 문의해 주세요)', 'err');
       else if (why === 'bad_password') say(msg, '비밀번호는 숫자 4~8자리로 입력해 주세요.', 'err');
       else if (why === 'bad_phone') say(msg, '전화번호를 정확히 입력해 주세요.', 'err');
+      else if (why === 'need_code') say(msg, '인증번호가 필요합니다. 「인증번호 문자로 받기」를 눌러 문자로 받은 번호를 입력해 주세요.', 'err');
+      else if (why === 'bad_code') { say(msg, '인증번호가 맞지 않습니다. 문자로 받은 숫자 6자리를 다시 확인해 주세요.', 'err'); $('s-code').focus(); }
+      else if (why === 'code_expired') say(msg, '인증번호의 유효 시간(5분)이 지났습니다. 「인증번호 문자로 받기」를 다시 눌러 새 번호를 받아 주세요.', 'err');
+      else if (why === 'too_many_codes') say(msg, '인증번호를 여러 번 틀렸습니다. 「인증번호 문자로 받기」를 다시 눌러 새 번호를 받아 주세요.', 'err');
       else if (why === 'busy') say(msg, '지금 가입 요청이 많습니다. 잠시 뒤에 다시 시도해 주세요.', 'err');
       else say(msg, '가입하지 못했습니다. 입력 내용을 확인해 주세요.', 'err');
     } catch (e) {
