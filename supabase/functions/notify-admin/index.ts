@@ -21,16 +21,32 @@ async function solapiSend(to: string, text: string): Promise<{ ok: boolean; reas
   const date = new Date().toISOString();
   const salt = crypto.randomUUID().replaceAll('-', '');
   const signature = await hmacHex(apiSecret, date + salt);
-  const res = await fetch('https://api.solapi.com/messages/v4/send', {
-    method: 'POST',
-    headers: { Authorization: `HMAC-SHA256 apiKey=${apiKey}, date=${date}, salt=${salt}, signature=${signature}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: { to, from: from.replace(/\D/g, ''), text } }),
-  });
-  if (!res.ok) {
-    console.error('solapi error', res.status, await res.text().catch(() => ''));
+  // 솔라피는 문자 발송 시 고정 IP를 요구하므로, QUOTAGUARDSTATIC_URL(고정 IP 중계)이 설정돼 있으면 그곳을 거쳐 보냅니다.
+  const proxyUrl = Deno.env.get('QUOTAGUARDSTATIC_URL');
+  let client: Deno.HttpClient | undefined;
+  try {
+    if (proxyUrl) {
+      const u = new URL(proxyUrl);
+      client = Deno.createHttpClient({ proxy: { url: `${u.protocol}//${u.host}`, basicAuth: { username: decodeURIComponent(u.username), password: decodeURIComponent(u.password) } } });
+    }
+    const res = await fetch('https://api.solapi.com/messages/v4/send', {
+      method: 'POST',
+      headers: { Authorization: `HMAC-SHA256 apiKey=${apiKey}, date=${date}, salt=${salt}, signature=${signature}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: { to, from: from.replace(/\D/g, ''), text } }),
+      ...(client ? { client } : {}),
+    });
+    if (!res.ok) {
+      console.error('solapi error', res.status, await res.text().catch(() => ''));
+      return { ok: false, reason: 'send_failed' };
+    }
+    await res.text().catch(() => '');
+    return { ok: true };
+  } catch (e) {
+    console.error('solapi fetch failed', String(e));
     return { ok: false, reason: 'send_failed' };
+  } finally {
+    client?.close();
   }
-  return { ok: true };
 }
 const fmtPhone = (p: string) => { const d = String(p || '').replace(/\D/g, ''); return d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d; };
 
@@ -59,7 +75,7 @@ Deno.serve(async (req) => {
     if (p) { title = String(p.title || ''); date = p.trip_date ? String(p.trip_date).slice(5).replace('-', '/') : ''; }
   } catch { /* 제목을 못 가져와도 문자는 보냄 */ }
 
-  const text = `[봉불사] 새 예약 접수\n${r.name}님 ${r.people}명\n${title}${date ? ' (' + date + ')' : ''}\n연락처 ${fmtPhone(r.phone)}`;
+  const text = `[봉찬회] 새 예약 접수\n${r.name}님 ${r.people}명\n${title}${date ? ' (' + date + ')' : ''}\n연락처 ${fmtPhone(r.phone)}`;
   const sent = await solapiSend(to, text);
   if (!sent.ok) { // 실패하면 표시를 되돌려서 나중에 다시 시도할 수 있게 함
     await fetch(`${SB_URL}/rest/v1/reservations?id=eq.${id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ admin_notified_at: null }) });
