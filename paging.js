@@ -45,7 +45,8 @@ function searchBox(opts) {
 /* 목록을 한 페이지에 N개씩 나누어 보여 주는 공용 기능 (성지순례 일정, 행사 일정)
    사용: paginate(container, groups, makeCard, { perPage: 5 })
    groups = [{ title: '다가오는 일정', rows: [...], past: false, emptyText: '없습니다' }, ...]  (보여 줄 순서대로)
-   makeCard(row, group) 는 카드 DOM 을 돌려줍니다. 구역 제목은 그 구역의 첫 카드 위에 자동으로 붙습니다. */
+   makeCard(row, group) 는 카드 DOM 을 돌려줍니다. 구역 제목은 그 구역의 첫 카드 위에 자동으로 붙습니다.
+   opts.noScroll = true 이면 쪽을 넘길 때 화면을 맨 위로 올리지 않습니다. */
 function paginate(container, groups, makeCard, opts) {
   const perPage = (opts && opts.perPage) || 5;
   const mk = (tag, cls, text) => {
@@ -116,7 +117,7 @@ function paginate(container, groups, makeCard, opts) {
 
     if (totalPages > 1) container.append(pager());
     if (opts && opts.onPage) opts.onPage(page);
-    try { window.scrollTo({ top: 0 }); } catch (e) {}
+    if (!(opts && opts.noScroll)) { try { window.scrollTo({ top: 0 }); } catch (e) {} } // noScroll: 한 화면에 구역이 여러 개일 때는 맨 위로 올리지 않음
   }
 
   show((opts && opts.startPage) || 1);

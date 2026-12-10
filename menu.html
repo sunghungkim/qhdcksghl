@@ -65,6 +65,7 @@
         { key: 'price', label: '금액(원)', type: 'number', min: 0 },
         { key: 'capacity', label: '정원(명)', type: 'number', min: 1 },
         { key: 'status', label: '상태', type: 'select', options: STATUS_OPTS, def: 'open' },
+        { key: 'is_overseas', label: '해외 일정이면 체크 (성지순례 일정 화면의 "해외 일정" 칸에 나옵니다)', type: 'checkbox', wide: true },
         { key: 'boardings', label: '차량 탑승지 (한 줄에 한 곳: 장소 시간 — 예: 조계사 오전 6시30분)', type: 'stops', wide: true },
         { key: 'description', label: '설명', type: 'textarea', wide: true },
       ],
@@ -153,8 +154,18 @@
 
     cfg.fields.forEach((f) => {
       const lab = el('label', 'f' + (f.wide ? ' wide' : ''));
-      lab.append(f.label + (f.required ? ' *' : ''));
       let inp;
+      if (f.type === 'checkbox') {
+        // 체크칸은 글자 앞에 둡니다
+        inp = el('input'); inp.type = 'checkbox'; inp.checked = !!(row ? row[f.key] : f.def);
+        inp.style.cssText = 'width:1.5rem;height:1.5rem;min-height:0;margin:0 10px 0 0;vertical-align:middle;accent-color:#176c63';
+        lab.style.cssText = 'display:flex;align-items:center;gap:0';
+        lab.append(inp, f.label);
+        inputs[f.key] = inp;
+        grid.append(lab);
+        return;
+      }
+      lab.append(f.label + (f.required ? ' *' : ''));
       if (f.type === 'textarea' || f.type === 'stops') inp = el('textarea');
       else if (f.type === 'select') {
         inp = el('select');
@@ -185,6 +196,7 @@
       ev.preventDefault();
       const data = {};
       cfg.fields.forEach((f) => {
+        if (f.type === 'checkbox') { data[f.key] = inputs[f.key].checked; return; }
         const v = inputs[f.key].value.trim();
         if (f.type === 'stops') {
           // 한 줄 = 한 탑승지. 끝의 "오전 6시30분" 같은 부분을 시간으로, 앞부분을 장소로 나눕니다.
@@ -220,6 +232,7 @@
     const meta = el('div', 'meta');
     meta.append(el('span', urgent ? 'urgent' : null, '📅 ' + fmtDate(row[cfg.dateKey]) + (urgent ? ' · 마감 임박' : '')));
     if (row.place) meta.append(el('span', null, '📍 ' + row.place));
+    if (row.is_overseas) meta.append(el('span', null, '🌏 해외 일정'));
     if (row.price != null) meta.append(el('span', null, '💰 ' + Number(row.price).toLocaleString('ko-KR') + '원'));
     if (row.capacity != null) meta.append(el('span', null, '👥 정원 ' + row.capacity + '명' + (row.remaining != null ? ' · 남은 자리 ' + row.remaining + '명' : '')));
     item.append(meta);
