@@ -67,6 +67,12 @@
   }
   .nav a:hover { background: rgba(255,255,255,.14); }
   .nav a[aria-current="page"] { background: var(--panel); border-left-color: var(--gold); color: var(--brand-dark); font-weight: 700; box-shadow: 0 0 0 2px var(--gold); }
+  /* 성지순례 일정 아래로 펼쳐지는 칸 메뉴 (12월 일정 · 1월 일정 · … · 해외 일정) */
+  .nav a.has-sub::after { content: " ▾"; font-size: .8em; opacity: .85; }
+  .subnav { position: fixed; z-index: 60; display: none; min-width: 190px; max-width: calc(100vw - 16px); padding: 6px; background: var(--panel); border: 3px solid var(--gold); border-radius: 12px; box-shadow: 0 8px 22px rgba(0,0,0,.3), 0 0 0 3px #0a2f2b; }
+  .subnav.on { display: grid; gap: 2px; }
+  .subnav a { display: block; padding: 12px 16px; border-radius: 8px; color: var(--brand-dark); text-decoration: none; font-size: 1.05rem; white-space: nowrap; }
+  .subnav a:hover, .subnav a:focus-visible { background: #dff0e9; }
   .side .call { margin-top: auto; padding: 16px; border-top: 2px solid rgba(255,255,255,.28); font-size: .9rem; color: #cfe5de; }
   .call-bar { display: none; }
   .side-privacy { padding: 10px 16px 14px; font-size: .85rem; color: #cfe5de; text-align: left; }
@@ -275,6 +281,88 @@
     }
   });
 
+  /* ---------- "성지순례 일정" 서브메뉴: 마우스를 올리거나 누르면 아래로 펼쳐짐 ---------- */
+  const SB_URL = 'https://iixmdxfxayyjhnmngpve.supabase.co'; // 공개용(publishable) 키: 일정 목록 읽기만 가능
+  const SB_KEY = 'sb_publishable_Thzc1yu4lKqvOKClASKUew_7FdA7lqv';
+  const subEl = document.createElement('div');
+  subEl.className = 'subnav'; subEl.id = 'subnav';
+  subEl.setAttribute('aria-label', '성지순례 일정 칸 바로가기');
+  document.body.appendChild(subEl);
+  const pilA = document.querySelector('#nav a[data-id="pilgrimage"]');
+  pilA.classList.add('has-sub');
+  pilA.setAttribute('aria-haspopup', 'true');
+  pilA.setAttribute('aria-expanded', 'false');
+
+  function todayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  // 칸 목록: 이번 달·다음 달은 항상, 그 뒤 달은 일정이 있을 때만, 맨 끝에 해외 일정 (pilgrimage.html 의 칸과 같은 규칙)
+  function subItems(rows) {
+    const now = new Date(), ty = now.getFullYear(), tm = now.getMonth() + 1;
+    const key = (y, m) => y + '-' + String(m).padStart(2, '0');
+    const months = new Set([key(ty, tm), tm === 12 ? key(ty + 1, 1) : key(ty, tm + 1)]);
+    rows.filter((r) => !r.is_overseas).forEach((r) => months.add(r.trip_date.slice(0, 7)));
+    const items = [...months].sort().map((k) => {
+      const [y, m] = k.split('-').map(Number);
+      return { to: 'm' + k, label: (((y * 12 + m) - (ty * 12 + tm) >= 12) ? y + '년 ' : '') + m + '월 일정' };
+    });
+    items.push({ to: 'overseas', label: '해외 일정' });
+    return items;
+  }
+  function renderSub(rows) {
+    subEl.replaceChildren();
+    subItems(rows).forEach((it) => {
+      const a = document.createElement('a');
+      a.href = '#pilgrimage:' + it.to;
+      a.textContent = it.label;
+      a.dataset.to = it.to;
+      subEl.appendChild(a);
+    });
+  }
+  renderSub([]);
+  fetch(SB_URL + '/rest/v1/pilgrimages?select=trip_date,is_overseas&trip_date=gte.' + todayStr(), { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY } })
+    .then((r) => (r.ok ? r.json() : []))
+    .then(renderSub)
+    .catch(() => {});
+
+  let subTimer = null;
+  function openSub() {
+    clearTimeout(subTimer);
+    const r = pilA.getBoundingClientRect();
+    subEl.style.minWidth = Math.max(r.width, 190) + 'px';
+    subEl.classList.add('on');
+    const w = subEl.offsetWidth;
+    subEl.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    subEl.style.top = (r.bottom + 4) + 'px';
+    pilA.setAttribute('aria-expanded', 'true');
+  }
+  function closeSub() { clearTimeout(subTimer); subEl.classList.remove('on'); pilA.setAttribute('aria-expanded', 'false'); }
+  function closeSubSoon() { clearTimeout(subTimer); subTimer = setTimeout(closeSub, 250); }
+  const canHover = window.matchMedia && matchMedia('(hover: hover)').matches;
+  if (canHover) {
+    pilA.addEventListener('mouseenter', openSub);
+    pilA.addEventListener('mouseleave', closeSubSoon);
+    subEl.addEventListener('mouseenter', () => clearTimeout(subTimer));
+    subEl.addEventListener('mouseleave', closeSubSoon);
+  }
+  pilA.addEventListener('click', openSub); // 누르면 성지순례 일정 화면으로 가면서 칸 메뉴도 펼침 (휴대폰용)
+  pilA.addEventListener('keydown', (ev) => { if (ev.key === 'ArrowDown') { ev.preventDefault(); openSub(); const f = subEl.querySelector('a'); if (f) f.focus(); } });
+  subEl.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { closeSub(); pilA.focus(); } });
+  document.addEventListener('click', (ev) => { if (!subEl.contains(ev.target) && !pilA.contains(ev.target)) closeSub(); });
+  document.querySelector('.side').addEventListener('scroll', closeSub, { passive: true });
+  window.addEventListener('resize', closeSub);
+  window.addEventListener('blur', closeSub); // 가운데 화면(iframe) 안을 누르면 닫힘 (iframe 안의 클릭은 이 문서로 전달되지 않음)
+  subEl.addEventListener('click', (ev) => {
+    const a = ev.target.closest('a[data-to]');
+    if (!a) return;
+    ev.preventDefault();
+    closeSub();
+    const h = '#pilgrimage:' + a.dataset.to;
+    if (location.hash === h) { if (!(views.frame.classList.contains('on') && jumpInFrame(a.dataset.to))) open(); } // 이미 이 칸 주소면 다시 내려가기만
+    else location.hash = h;
+  });
+  function jumpInFrame(to) { // 이미 열려 있는 성지순례 화면 안에서 그 칸으로 바로 이동
+    try { const w = $('frame').contentWindow; return typeof w.jumpTo === 'function' && w.jumpTo(to) === true; } catch (e) { return false; }
+  }
+
   function show(name) {
     Object.entries(views).forEach(([k, el]) => el.classList.toggle('on', k === name));
     if (typeof syncHead === 'function' && typeof headEl !== 'undefined') syncHead(); // 화면을 바꾸면 제목 줄을 다시 맨 위에
@@ -295,7 +383,7 @@
     const [id, jump] = location.hash.slice(1).split(':');
     const page = PAGES.find((p) => p.id === id) || PAGES[0];
     if (page.memberOnly && !getMember()) { location.hash = '#login'; return; } // 회원 전용: 로그인 후 사용
-    const to = /^[a-z-]{1,20}$/.test(jump || '') ? jump : '';
+    const to = /^[a-z0-9-]{1,20}$/.test(jump || '') ? jump : '';
     const my = ++token;
 
     document.querySelectorAll('#nav a').forEach((a) => {
@@ -307,10 +395,14 @@
 
     if (!page.file) { show('home'); return; }
 
+    // 이미 이 페이지가 열려 있으면 다시 불러오지 않고 그 칸으로만 내려감
+    if (to && views.frame.classList.contains('on') && $('frame').dataset.file === page.file && jumpInFrame(to)) return;
+
     show(null); // 확인하는 동안 이전 화면이 남아 보이지 않게 비움
     const ok = await exists(page.file);
     if (my !== token) return;
     if (ok) {
+      $('frame').dataset.file = page.file;
       $('frame').src = page.file + (to ? '?to=' + to : '');
       show('frame');
     } else {

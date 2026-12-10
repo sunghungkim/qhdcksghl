@@ -20,7 +20,7 @@
 <style>
   body { padding: 36px 40px 56px; }
   .wrap { max-width: 860px; }
-  .p-sec { margin-top: 30px; }
+  .p-sec { margin-top: 30px; scroll-margin-top: 12px; }
   .p-sec:first-child { margin-top: 8px; }
   .reserve-box { display: grid; gap: 8px; }
   .people { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
@@ -308,6 +308,15 @@
     return b;
   }
 
+  // 홈(index.html)의 서브메뉴에서 부르는 함수: 해당 칸이 있으면 그 칸으로 내려가고 true, 없으면 false
+  function jumpTo(key) {
+    const s = document.getElementById('sec-' + key);
+    if (!s) return false;
+    s.scrollIntoView({ block: 'start' });
+    return true;
+  }
+  window.jumpTo = jumpTo;
+
   async function load() {
     root.replaceChildren(el('div', 'state', '불러오는 중…'));
     try {
@@ -339,17 +348,18 @@
           byMonth.get(k).push(r);
         });
         const groups = [...byMonth.keys()].sort().map((k) => ({
-          title: monthTitle(k), rows: byMonth.get(k),
+          key: 'm' + k, title: monthTitle(k), rows: byMonth.get(k),
           emptyText: monthTitle(k).replace(' 일정', '') + '에는 아직 등록된 일정이 없습니다. 일정이 정해지면 올라옵니다.',
         }));
         const ovs = list.filter((r) => r.is_overseas);
-        if (keepEmpty || ovs.length) groups.push({ title: '해외 일정', rows: ovs, emptyText: '예정된 해외 일정이 아직 없습니다. 일정이 정해지면 올라옵니다.' });
+        if (keepEmpty || ovs.length) groups.push({ key: 'overseas', title: '해외 일정', rows: ovs, emptyText: '예정된 해외 일정이 아직 없습니다. 일정이 정해지면 올라옵니다.' });
         return groups;
       }
       function renderSections(container, list, keepEmpty) {
         container.replaceChildren();
         sectionsFor(list, keepEmpty).forEach((g) => {
           const box = el('section', 'p-sec');
+          box.id = 'sec-' + g.key; // 왼쪽 메뉴의 "성지순례 일정" 아래 칸 메뉴가 여기로 바로 이동 (jumpTo)
           container.append(box);
           if (!g.rows.length) { box.append(el('h2', 'sec', g.title), el('div', 'state', g.emptyText)); return; }
           paginate(box, [{ title: g.title, rows: g.rows, past: false }], (p, gg) => card(p, gg.past), { perPage: 5, noScroll: true });
@@ -376,6 +386,9 @@
       root.append(sb.el, results);
       sb.setInfo(`전체 ${rows.length}건`);
       renderSections(results, rows, true);
+      // 칸 메뉴로 들어온 경우(주소 끝 ?to=m2027-02 등) 그 칸으로 내려감. 위쪽 전단 사진이 늦게 뜨면 위치가 밀리므로 한 번 더.
+      const to = new URLSearchParams(location.search).get('to');
+      if (to) { jumpTo(to); setTimeout(() => jumpTo(to), 700); }
     } catch (e) {
       const box = el('div', 'state', '일정을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
       const b = el('button', 'btn ghost', '다시 불러오기');
