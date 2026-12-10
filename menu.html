@@ -13,6 +13,11 @@
   .tabs button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); font-weight: 700; }
   .item .btn.small { margin-top: 2px; }
   @media (max-width: 760px) { main { padding: 24px 16px 40px; } }
+  .monthnav { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+  .monthnav button { font: inherit; font-size: .95rem; min-height: 40px; padding: 6px 14px; border-radius: 999px; cursor: pointer; border: 1.5px solid var(--line); background: var(--panel); color: var(--text); }
+  .monthnav button:hover { background: var(--sand); }
+  .m-sec { margin-top: 26px; scroll-margin-top: 12px; }
+  .gone-head { margin: 40px 0 0; padding: 10px 16px; border-radius: 10px; background: var(--sand); color: var(--muted); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -40,6 +45,7 @@
 
   <div id="login-slot"></div>
   <div id="add-slot"></div>
+  <div id="search-slot"></div>
   <p class="hint" id="hint">마감까지 5일 이하로 남은 일정은 <b style="color:var(--red)">빨간색</b>으로 표시됩니다.</p>
   <div id="list"><div class="state">불러오는 중…</div></div>
 </main>
@@ -258,25 +264,78 @@
     return item;
   }
 
-  /* ---------- 화면 ---------- */
-  const pageOf = { tab: null, n: 1 };
+  /* ---------- 화면: 월별 칸 + 검색 ---------- */
+  let allRows = [];        // 불러온 전체 목록 (현재 탭)
+  let query = '';          // 검색어 (수정·저장 뒤에도 유지)
+  let sb = null;           // 검색창 (탭을 바꿀 때마다 새로 만듦)
+  const pageOfMonth = {};  // 월 칸별로 보던 쪽 번호 (수정·저장 뒤에도 그대로)
+  const monthKey = (d) => String(d || '').slice(0, 7);
+  const monthLabel = (m) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
+  const thisMonth = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; };
+
+  function setupSearch() {
+    query = '';
+    const slot = $('search-slot');
+    sb = searchBox({
+      label: CONFIG[tab].label + ' 검색',
+      placeholder: '제목·장소·날짜·월(예: 1월)로 찾기',
+      onSearch: (q) => { query = q; drawList(); },
+    });
+    slot.replaceChildren(sb.el);
+  }
+
+  function drawList() {
+    const cfg = CONFIG[tab];
+    const box = $('list');
+    box.replaceChildren();
+    if (!allRows.length) { if (sb) sb.setInfo(''); box.append(el('div', 'state', `등록된 ${cfg.label} 일정이 아직 없습니다.`)); return; }
+
+    const hay = (r) => {
+      const d = String(r[cfg.dateKey] || ''); // 2027-01-24 → "1월 24일"도 찾을 수 있게
+      const md = d.length >= 10 ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 ${d.slice(0, 4)}년 ${d}` : d;
+      return [r.title, r.place, md, STATUS[r.status] || '', r.is_overseas ? '해외' : ''].join(' ');
+    };
+    const rows = query ? allRows.filter((r) => matchesQuery(hay(r), query)) : allRows;
+    if (sb) sb.setInfo(query ? (rows.length ? `"${query}" 검색 결과 ${rows.length}건` : '') : `전체 ${allRows.length}건`);
+    if (!rows.length) { box.append(el('div', 'state', `"${query}"에 맞는 ${cfg.label} 일정이 없습니다. 다른 낱말로 찾아 보세요.`)); return; }
+
+    // 월별로 묶기: 이번 달부터 앞으로는 빠른 달 순, 지난 달은 가까운 달부터 아래에
+    const by = new Map();
+    rows.forEach((r) => { const k = monthKey(r[cfg.dateKey]); if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+    const keys = [...by.keys()].sort();
+    const now = thisMonth();
+    const coming = keys.filter((k) => k >= now);
+    const gone = keys.filter((k) => k < now).reverse();
+
+    const nav = el('div', 'monthnav');
+    const addSec = (k) => {
+      const list = by.get(k);
+      const sec = el('section', 'm-sec'); sec.id = 'msec-' + k;
+      box.append(sec);
+      const b = el('button', null, `${Number(k.slice(5))}월 · ${list.length}`); b.type = 'button';
+      b.title = monthLabel(k);
+      b.addEventListener('click', () => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      nav.append(b);
+      // 한 달에 5개씩 쪽으로 나눔 (한 칸 안에서만 넘어가고 화면은 위로 올라가지 않음)
+      paginate(sec, [{ title: `${monthLabel(k)} (${list.length}건)`, rows: list }], (r) => card(cfg, r),
+        { perPage: 5, noScroll: true, startPage: pageOfMonth[tab + k] || 1, onPage: (n) => { pageOfMonth[tab + k] = n; } });
+    };
+    if (coming.length) coming.forEach(addSec);
+    else box.append(el('div', 'state', '다가오는 일정이 아직 없습니다.'));
+    if (gone.length) {
+      box.append(el('div', 'gone-head', '지난 일정'));
+      gone.forEach(addSec);
+    }
+    box.insertBefore(nav, box.firstChild); // 월 바로가기 버튼
+  }
+
   async function loadList() {
     const cfg = CONFIG[tab];
     const box = $('list');
     box.replaceChildren(el('div', 'state', '불러오는 중…'));
     try {
-      const rows = await api(`/rest/v1/${cfg.table}?select=*&order=${cfg.dateKey}.asc`);
-      const upcoming = rows.filter((r) => daysLeft(r[cfg.dateKey]) >= 0);
-      const past = rows.filter((r) => daysLeft(r[cfg.dateKey]) < 0).reverse();
-      box.replaceChildren();
-      if (!rows.length) { box.append(el('div', 'state', `등록된 ${cfg.label} 일정이 아직 없습니다.`)); return; }
-      // 한 페이지에 5개씩. 수정·저장 뒤에는 보던 페이지를 그대로 보여 줌 (탭을 바꾸면 1페이지부터)
-      const key = tab;
-      if (pageOf.tab !== key) { pageOf.tab = key; pageOf.n = 1; }
-      paginate(box, [
-        { title: '다가오는 일정', rows: upcoming, emptyText: '다가오는 일정이 아직 없습니다.' },
-        { title: '지난 일정', rows: past },
-      ], (r) => card(cfg, r), { perPage: 5, startPage: pageOf.n, onPage: (n) => { pageOf.n = n; } });
+      allRows = await api(`/rest/v1/${cfg.table}?select=*&order=${cfg.dateKey}.asc`);
+      drawList();
     } catch (e) {
       const s = el('div', 'state', '불러오지 못했습니다: ' + e.message);
       const b = el('button', 'btn ghost small', '다시 불러오기'); b.type = 'button';
@@ -344,7 +403,7 @@
     email.focus();
   }
 
-  function renderAll() { renderAdminChrome(); loadList(); }
+  function renderAll() { renderAdminChrome(); setupSearch(); loadList(); }
 
   $('auth-btn').addEventListener('click', () => {
     if (token) logout();

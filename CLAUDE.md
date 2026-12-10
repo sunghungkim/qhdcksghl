@@ -82,3 +82,6 @@ Provider = Solapi (솔라피, v4 HMAC-SHA256). Everything is deployed but **disa
 
 ## 매출·통계 page (2026-12-10)
 Admin page `sales.html` (file name unchanged) is now titled "매출·통계" in the admin nav of index/menu/reservations/members. Two tabs: **매출** (판매 입력 / 오늘 판매 / 재고, unchanged) and **통계** (`#stats`), which reads `reservations` joined with `pilgrimages` (admin RLS) and shows, with filters 기간(출발월) and 예약 범위(취소 제외 / 입금완료·확정만): summary, 일정별 순위 (most / least booked, 예약 0건 일정 list from the day the first reservation was created), 탑승지별 인원 (place name with the time stripped via `placeOf`, so the same stop at different times is merged; trips without boardings are excluded and noted), 출발 월별 인원. Online reservations only — the offline `sales` table is not in the stats.
+
+## 행사 관리 page (menu.html) — month sections + search (2026-12-10)
+The admin 행사 관리 list (both 성지순례 and 행사 tabs) is grouped into per-month sections ("2026년 12월 (16건)", 5 per page inside each section, page kept after edit/save via `pageOfMonth`), upcoming months first (earliest first), then a "지난 일정" divider and past months (nearest first). A row of month buttons jumps to a section. Search box (`searchBox` from paging.js, `#search-slot`) filters by title / place / date ("1월", "1월 24일", 2027-01-24) / status / 해외 — description is deliberately NOT searched (it holds 음력 dates, so "1월" would match unrelated trips).
