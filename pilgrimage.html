@@ -24,7 +24,7 @@
   .p-sec:first-child { margin-top: 8px; }
   .reserve-box { display: grid; gap: 8px; }
   .people { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
-  .people input { width: 5.2rem; min-height: 48px; text-align: center; }
+  .people select { width: 7rem; min-height: 48px; padding: 0 12px; font: inherit; font-size: 1.1rem; font-weight: 700; cursor: pointer; }
   .reserve-panel { display: grid; gap: 14px; margin-top: 4px; padding: 16px; background: var(--sand); border-radius: 12px; }
   .reserve-id { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .reserve-comp { display: grid; gap: 12px; }
@@ -64,6 +64,7 @@
   const SUPABASE_KEY = 'sb_publishable_Thzc1yu4lKqvOKClASKUew_7FdA7lqv';
 
   const STATUS = { open: '모집중', closed: '마감', canceled: '취소' };
+  const MAX_PEOPLE = 8; // 한 번에 예약할 수 있는 최대 인원 (더 많으면 전화 문의)
   const root = document.getElementById('root');
 
   function el(tag, cls, text) {
@@ -136,9 +137,12 @@
     // 순서: ① 인원 → ② 이름·전화번호 → ③ 차량 탑승지 → 예약하기
     panel.append(el('div', 'reserve-sub', '① 인원을 먼저 정해 주세요'));
     const lab = el('label', 'people', '인원 ');
-    const num = el('input'); num.type = 'number'; num.min = 1; num.max = 100; num.step = 1; num.value = 1;
+    // 인원은 직접 숫자를 쓰지 않고, 누르면 아래로 펼쳐지는 목록에서 1~8명 중에 고릅니다
+    const num = el('select');
+    for (let i = 1; i <= MAX_PEOPLE; i++) { const o = el('option', null, i + '명'); o.value = i; num.append(o); }
+    num.value = 1;
     num.setAttribute('aria-label', '예약 인원(명)');
-    lab.append(num, document.createTextNode(' 명'));
+    lab.append(num);
     panel.append(lab);
     // 1번째 분 = 로그인한 회원 본인 (고칠 수 없음)
     panel.append(el('div', 'reserve-sub', '② 이름과 전화번호 (1번째 분은 로그인한 회원)'));
@@ -179,7 +183,7 @@
     // 인원 수에 맞춰 동행인(2번째 분부터) 이름·전화번호 칸을 만들고 줄입니다 (이미 쓴 내용은 남김)
     const compInputs = [];
     const syncComp = () => {
-      const n = Math.max(1, Math.min(100, Math.floor(Number(num.value)) || 1));
+      const n = Math.max(1, Math.min(MAX_PEOPLE, Math.floor(Number(num.value)) || 1));
       while (compInputs.length < n - 1) {
         const k = compInputs.length + 2;
         const wrap = el('div', 'reserve-id');
@@ -231,7 +235,7 @@
         return;
       }
       const people = Number(num.value);
-      if (!Number.isInteger(people) || people < 1 || people > 100) { say('인원은 1명 이상으로 입력해 주세요.', 'err'); return; }
+      if (!Number.isInteger(people) || people < 1 || people > MAX_PEOPLE) { say('인원은 1명부터 ' + MAX_PEOPLE + '명까지 고를 수 있습니다.', 'err'); return; }
       syncComp();
       const companions = [];
       for (let i = 0; i < compInputs.length; i++) {
