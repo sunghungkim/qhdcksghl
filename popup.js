@@ -14,7 +14,7 @@ const POPUPS = [
     title: '12월 성지순례 일정 안내',
     go: 'm2026-12',                     // "일정 보기" 버튼이 가는 곳: 성지순례 일정 페이지의 칸 (m연-월 = 그 달 칸, overseas = 해외 일정 칸). 비우면 버튼이 안 보임
     until: null,                        // 예: '2026-12-31' (그날까지만 보임). null 이면 계속 보임
-    images: FLYERS.images,
+    images: FLYERS.images.filter((im) => im.popup !== false), // popup: false 로 표시한 사진(1월 일정표)은 제외
   },
   {
     enabled: true,

@@ -60,7 +60,7 @@ A logged-in member's already-booked trips show "✔ 이미 예약한 일정입�
 - Render DB/user data with `textContent`/DOM builders, never `innerHTML` (every page follows this). The global `[hidden] { display: none !important }` in `theme.css` is relied on.
 - Photos/video of 법회 show congregants' faces and donor names (등 이름표); the owner has been warned — don't publish more without asking.
 - A bulk regex edit once silently deleted a whole block of the home page; after scripted multi-line edits, re-open the page and check it.
-- Editing wording: `story.js` (역사 text), `carousel.js` (`HOME_SLIDES`), `flyers.js` (`FLYERS`: flyer photos for 성지순례 page + popup), `popup.js` (`POPUPS`: several home popups shown one after another — 12월 flyers, 1월, 오대산, 백두산, 부탄; each has its own id, "오늘 하루 보지 않기", and a `go` key = target of its "일정 보기" button, e.g. m2027-01 / overseas), `temple.html` (`LINKS`), `index.html` (`PAGES`, tagline).
+- Editing wording: `story.js` (역사 text), `carousel.js` (`HOME_SLIDES`), `flyers.js` (`FLYERS`: flyer photos for 성지순례 page; the 12월 popup reuses them except entries marked `popup: false`, e.g. the 1월 sheets), `popup.js` (`POPUPS`: several home popups shown one after another — 12월 flyers, 1월, 오대산, 백두산, 부탄; each has its own id, "오늘 하루 보지 않기", and a `go` key = target of its "일정 보기" button, e.g. m2027-01 / overseas), `temple.html` (`LINKS`), `index.html` (`PAGES`, tagline).
 
 ## Git
 
