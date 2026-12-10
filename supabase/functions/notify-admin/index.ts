@@ -75,7 +75,8 @@ Deno.serve(async (req) => {
     if (p) { title = String(p.title || ''); date = p.trip_date ? String(p.trip_date).slice(5).replace('-', '/') : ''; }
   } catch { /* 제목을 못 가져와도 문자는 보냄 */ }
 
-  const text = `[봉찬회] 새 예약 접수\n${r.name}님 ${r.people}명\n${title}${date ? ' (' + date + ')' : ''}\n연락처 ${fmtPhone(r.phone)}`;
+  const boarding = String(r.boarding || '').trim(); // 예: "조계사 오전 6시30분" (탑승지가 없는 일정이면 빈칸 → 줄을 넣지 않음)
+  const text = `[봉찬회] 새 예약 접수\n${r.name}님 ${r.people}명\n${title}${date ? ' (' + date + ')' : ''}${boarding ? '\n탑승지 ' + boarding : ''}\n연락처 ${fmtPhone(r.phone)}`;
   const sent = await solapiSend(to, text);
   if (!sent.ok) { // 실패하면 표시를 되돌려서 나중에 다시 시도할 수 있게 함
     await fetch(`${SB_URL}/rest/v1/reservations?id=eq.${id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ admin_notified_at: null }) });
