@@ -12,6 +12,7 @@ const POPUPS = [
     enabled: true,
     id: FLYERS.id,                      // 12월 전단 (flyers.js). 그대로 둡니다
     title: '12월 성지순례 일정 안내',
+    go: 'm2026-12',                     // "일정 보기" 버튼이 가는 곳: 성지순례 일정 페이지의 칸 (m연-월 = 그 달 칸, overseas = 해외 일정 칸). 비우면 버튼이 안 보임
     until: null,                        // 예: '2026-12-31' (그날까지만 보임). null 이면 계속 보임
     images: FLYERS.images,
   },
@@ -19,6 +20,7 @@ const POPUPS = [
     enabled: true,
     id: '2027-01',
     title: '2027년 1월 성지순례 일정 안내',
+    go: 'm2027-01',
     until: null,
     images: [
       { src: 'images/popup/jan-1.jpg', alt: '2027년(정미년) 1월 성지순례 일정 안내 (1~2쪽): 여수 용월사, 청도 사리암, 오선암, 청평암 무료운행, 구룡사, 향일암, 갑사, 두타산, 문수기도, 열암곡, 지리산 서암정사, 팔공산 갓바위, 1월 정기법회' },
@@ -29,6 +31,7 @@ const POPUPS = [
     enabled: true,
     id: '2027-05-odaesan',
     title: '중국 오대산 성지순례 (2027.5.26~30)',
+    go: 'overseas',
     until: null,
     images: [
       { src: 'images/popup/odaesan-1.jpg', alt: '중국 문수보살 성지 오대산 순례 4박 5일 (2027년 5월 26일~30일) 안내, 동참보시 169만원' },
@@ -39,6 +42,7 @@ const POPUPS = [
     enabled: true,
     id: '2027-08-baekdu',
     title: '백두산 성지순례 · 백두대간 산신재 (2027.8.26~29)',
+    go: 'overseas',
     until: null,
     images: [
       { src: 'images/popup/baekdu-1.jpg', alt: '백두대간 산신재 그 두 번째 이야기, 백두산 성지순례 (2027년 8월 26일~29일) 안내, 동참보시 165만원' },
@@ -49,6 +53,7 @@ const POPUPS = [
     enabled: true,
     id: '2027-10-bhutan',
     title: '부탄 기도성취 성지순례 (2027.10.31~11.7)',
+    go: 'overseas',
     until: null,
     images: [
       { src: 'images/popup/bhutan-1.jpg', alt: '수산스님과 떠나는 부탄 기도성취 성지순례 8일 (2027년 10월 31일~11월 7일) 안내, 여행보시금 529만원' },
@@ -136,16 +141,18 @@ function showEntryPopup(input) {
 
     const foot = mk('div', 'popup-foot');
     const skip = mk('button', 'btn ghost', '오늘 하루 보지 않기'); skip.type = 'button';
-    foot.append(skip); // 아래쪽에는 이 버튼 하나만. 그냥 닫기는 위쪽 "닫기 ✕", 바깥 누르기, Esc 로
+    let see = null;
+    if (cfg.go) { see = mk('button', 'btn', '일정 보기'); see.type = 'button'; foot.append(see); }
+    foot.append(skip); // 그냥 닫기는 위쪽 "닫기 ✕", 바깥 누르기, Esc 로
 
     box.append(head, body, foot);
     overlay.append(box);
 
     const prevFocus = document.activeElement;
-    const closeIt = () => {
+    const closeIt = (stop) => {
       document.removeEventListener('keydown', onKey);
       overlay.remove();
-      if (idx + 1 < queue.length) openOne(idx + 1); // 다음 팝업
+      if (!stop && idx + 1 < queue.length) openOne(idx + 1); // 다음 팝업
       else if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (e) {} }
     };
     const onKey = (e) => {
@@ -158,7 +165,13 @@ function showEntryPopup(input) {
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }
     };
-    x.addEventListener('click', closeIt);
+    x.addEventListener('click', () => closeIt());
+    if (see) see.addEventListener('click', () => { // 남은 팝업은 띄우지 않고, 성지순례 일정의 해당 칸으로 바로 이동
+      closeIt(true);
+      const h = '#pilgrimage:' + cfg.go;
+      if (location.hash === h) window.dispatchEvent(new HashChangeEvent('hashchange')); // 이미 이 주소면 다시 내려가기만
+      else location.hash = h;
+    });
     skip.addEventListener('click', () => { hideToday(cfg.id); closeIt(); });
     overlay.addEventListener('click', (e) => { if (e.target === overlay) closeIt(); });
     document.addEventListener('keydown', onKey);
