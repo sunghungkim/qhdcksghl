@@ -464,7 +464,7 @@
   /* ---------- 로그인 상태 표시 ----------
      회원 로그인(이름/전화번호)과 관리자 로그인(이메일/비밀번호)은 login.html 에서 따로 합니다.
      - 회원: sessionStorage['member'] = {name, phone}  → 다른 페이지는 window.top.getMember() 로 읽음
-     - 관리자: sessionStorage['admin_token']          → 행사 관리·매출 페이지가 사용
+     - 관리자: sessionStorage['admin_token']          → 행사 관리·매출·통계 페이지가 사용
      비회원은 로그인 없이 일정을 볼 수 있습니다. */
   function getMember() {
     try { return JSON.parse(sessionStorage.getItem('member') || 'null'); } catch (e) { return null; }
@@ -494,7 +494,7 @@
       who.append(mk('span', 'admin-tag', '관리자'));
       const a1 = mk('a', 'btn ghost small', '행사 관리'); a1.href = 'menu.html';
       const a3 = mk('a', 'btn ghost small', '전체 예약'); a3.href = 'reservations.html';
-      const a2 = mk('a', 'btn ghost small', '매출'); a2.href = 'sales.html';
+      const a2 = mk('a', 'btn ghost small', '매출·통계'); a2.href = 'sales.html';
       const a4 = mk('a', 'btn ghost small', '회원 관리'); a4.href = 'members.html';
       who.append(a1, a3, a4, a2);
     }

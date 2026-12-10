@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>매출 · 봉불사</title>
+<title>매출·통계 · 봉불사</title>
 <link rel="stylesheet" href="theme.css">
 <style>
   main { padding: 36px 40px 56px; max-width: 920px; }
@@ -24,7 +24,37 @@
   .stock { display: grid; gap: 10px; }
   .stock div { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
   .stock .low { color: var(--red); font-weight: 700; }
-  @media (max-width: 760px) { main { padding: 24px 16px 40px; } }
+  .tabs { display: flex; gap: 8px; margin-bottom: 24px; flex-wrap: wrap; }
+  .tabs button { font: inherit; min-height: 48px; padding: 10px 22px; border-radius: 12px; cursor: pointer; border: 1.5px solid var(--line); background: var(--panel); color: var(--text); }
+  .tabs button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); font-weight: 700; }
+  /* 통계 */
+  .filters { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .filters label { display: grid; gap: 4px; font-size: .9rem; color: var(--muted); }
+  .filters select { min-height: 48px; min-width: 260px; }
+  .hl { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-bottom: 8px; }
+  .hl div { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; }
+  .hl div.best { border: 2px solid var(--brand); background: #e8f4ef; }
+  .hl div.least { border: 2px solid #c9a24a; background: #fbf4df; }
+  .hl span { display: block; font-size: .9rem; color: var(--muted); margin-bottom: 4px; }
+  .hl b { display: block; font-size: 1.15rem; line-height: 1.35; }
+  .hl small { display: block; margin-top: 4px; color: var(--muted); font-size: .95rem; }
+  .rank { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .rank li { display: grid; grid-template-columns: 2.2rem 1fr auto; gap: 4px 12px; align-items: center; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .rank .no { font-weight: 700; color: var(--muted); text-align: center; }
+  .rank .nm { font-weight: 600; line-height: 1.35; }
+  .rank .nm small { display: block; font-weight: 400; color: var(--muted); }
+  .rank .val { text-align: right; font-weight: 700; white-space: nowrap; }
+  .rank .val small { display: block; font-weight: 400; color: var(--muted); }
+  .rank .track { grid-column: 2 / 4; height: 10px; border-radius: 6px; background: var(--sand); overflow: hidden; }
+  .rank .fill { height: 100%; border-radius: 6px; background: var(--brand); }
+  .rank li.top { border: 2px solid var(--brand); }
+  .rank li.low .fill { background: #c9a24a; }
+  .rank li.low { border-color: #c9a24a; }
+  .note { color: var(--muted); font-size: .95rem; margin: 10px 0 0; }
+  details.zero { margin-top: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+  details.zero summary { cursor: pointer; font-weight: 600; }
+  details.zero ul { margin: 10px 0 0; padding-left: 1.2rem; line-height: 1.7; }
+  @media (max-width: 760px) { main { padding: 24px 16px 40px; } .filters select { min-width: 0; width: 100%; } .filters label { flex: 1 1 100%; } }
 </style>
 </head>
 <body>
@@ -40,7 +70,7 @@
 </div>
 
 <header class="page">
-  <h1>매출</h1>
+  <h1>매출·통계</h1>
   <span class="admin-tag" id="admin-tag" hidden>관리자 모드</span>
 </header>
 
@@ -109,7 +139,7 @@
   /* ---------- 로그인 화면 ---------- */
   function renderLogin() {
     root.replaceChildren(el('h2', 'sec', '관리자 로그인'));
-    root.append(el('p', 'preview', '매출은 관리자만 볼 수 있습니다.'));
+    root.append(el('p', 'preview', '매출·통계는 관리자만 볼 수 있습니다.'));
     const form = el('form', 'box');
     const grid = el('div', 'grid');
     const mk = (label, type, ac) => {
@@ -163,9 +193,192 @@
     draw(sales);
   }
 
+  /* 위쪽 [매출] [통계] 탭과 두 화면 칸을 한 번만 만들어 둡니다. */
+  let view = location.hash === '#stats' ? 'stats' : 'sales';
+  function ensureShell() {
+    if (!$('pane-sales')) {
+      const tabs = el('div', 'tabs'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', '화면 선택');
+      [['sales', '매출'], ['stats', '통계']].forEach(([key, label]) => {
+        const b = el('button', null, label); b.type = 'button'; b.dataset.view = key;
+        b.addEventListener('click', () => showView(key));
+        tabs.append(b);
+      });
+      const ps = el('div'); ps.id = 'pane-sales';
+      const pt = el('div'); pt.id = 'pane-stats';
+      root.replaceChildren(tabs, ps, pt);
+    }
+    showView(view, true);
+    return $('pane-sales');
+  }
+  function showView(v, noLoad) {
+    view = v;
+    document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
+    $('pane-sales').hidden = v !== 'sales';
+    $('pane-stats').hidden = v !== 'stats';
+    try { history.replaceState(null, '', v === 'stats' ? '#stats' : location.pathname + location.search); } catch (e) {}
+    if (v === 'stats' && !noLoad) drawStats();
+    else if (v === 'stats' && !$('pane-stats').childNodes.length) drawStats();
+  }
+
+  /* ---------- 통계 화면 ---------- */
+  let statsRows = null;
+  // "조계사 오전 6시30분" → "조계사" (시간은 떼고 장소 이름만)
+  const placeOf = (b) => String(b || '').replace(/\s*(오전|오후|밤|새벽|저녁|낮)?\s*\d{1,2}\s*시.*$/, '').trim();
+  const monthOf = (d) => (d || '').slice(0, 7);
+  const monthLabel = (m) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
+
+  async function drawStats() {
+    const pane = $('pane-stats');
+    pane.replaceChildren(el('div', 'state', '통계를 불러오는 중…'));
+    try {
+      statsRows = await api('/rest/v1/reservations?select=id,status,people,boarding,pilgrimage_id,created_at,pilgrimages(id,title,trip_date,price,is_overseas)&order=created_at.desc');
+    } catch (e) {
+      if (!token) return;
+      const s = el('div', 'state', '통계를 불러오지 못했습니다: ' + e.message);
+      const b = el('button', 'btn ghost small', '다시 불러오기'); b.type = 'button';
+      b.addEventListener('click', drawStats);
+      s.append(document.createElement('br'), b);
+      pane.replaceChildren(s);
+      return;
+    }
+    const f = { month: 'all', scope: 'live' };
+    const head = el('div', 'filters');
+    const mk = (label, opts, key) => {
+      const l = el('label'); l.append(label);
+      const s = el('select');
+      opts.forEach(([v, t]) => { const o = el('option', null, t); o.value = v; s.append(o); });
+      s.value = f[key];
+      s.addEventListener('change', () => { f[key] = s.value; paint(); });
+      l.append(s); head.append(l);
+    };
+    const months = [...new Set([...statsRows.map((r) => r.pilgrimages && monthOf(r.pilgrimages.trip_date)), ...packages.map((p) => monthOf(p.trip_date))].filter(Boolean))].sort();
+    mk('기간 (출발일 기준)', [['all', '전체'], ...months.map((m) => [m, monthLabel(m)])], 'month');
+    mk('어떤 예약을 셀까요', [['live', '취소 빼고 모두 (입금 대기 포함)'], ['paid', '입금 완료·확정된 예약만']], 'scope');
+    const body = el('div');
+    pane.replaceChildren(head, body);
+
+    function paint() {
+      const inMonth = (d) => f.month === 'all' || monthOf(d) === f.month;
+      const okStatus = (s) => f.scope === 'paid' ? (s === 'paid' || s === 'confirmed') : s !== 'canceled';
+      const rows = statsRows.filter((r) => r.pilgrimages && okStatus(r.status) && inMonth(r.pilgrimages.trip_date));
+      body.replaceChildren();
+
+      const people = rows.reduce((s, r) => s + r.people, 0);
+      const amount = rows.reduce((s, r) => s + (r.pilgrimages.price || 0) * r.people, 0);
+
+      /* 일정별 */
+      const byTrip = new Map();
+      rows.forEach((r) => {
+        const p = r.pilgrimages;
+        const o = byTrip.get(p.id) || { p, n: 0, people: 0, amount: 0 };
+        o.n += 1; o.people += r.people; o.amount += (p.price || 0) * r.people;
+        byTrip.set(p.id, o);
+      });
+      const trips = [...byTrip.values()].sort((a, b) => b.people - a.people || a.p.trip_date.localeCompare(b.p.trip_date));
+      const firstDay = statsRows.reduce((m, r) => (r.created_at && (!m || r.created_at < m) ? r.created_at : m), '').slice(0, 10); // 예약을 받기 시작한 날: 그 전에 끝난 일정은 "예약 없음"에서 뺌
+      const zero = packages.filter((p) => inMonth(p.trip_date) && p.trip_date >= firstDay && !byTrip.has(p.id)).sort((a, b) => a.trip_date.localeCompare(b.trip_date));
+
+      /* 탑승지별 */
+      const byPlace = new Map(); let noBoard = 0;
+      rows.forEach((r) => {
+        const pl = placeOf(r.boarding);
+        if (!pl) { noBoard += r.people; return; }
+        const o = byPlace.get(pl) || { name: pl, n: 0, people: 0 };
+        o.n += 1; o.people += r.people; byPlace.set(pl, o);
+      });
+      const places = [...byPlace.values()].sort((a, b) => b.people - a.people || a.name.localeCompare(b.name, 'ko'));
+
+      /* 월별 */
+      const byMonth = new Map();
+      rows.forEach((r) => { const m = monthOf(r.pilgrimages.trip_date); const o = byMonth.get(m) || { m, n: 0, people: 0 }; o.n += 1; o.people += r.people; byMonth.set(m, o); });
+      const monthsList = [...byMonth.values()].sort((a, b) => a.m.localeCompare(b.m));
+
+      /* 1) 요약 */
+      body.append(el('h2', 'sec', '요약'));
+      const sum = el('div', 'sum');
+      [['예약 건수', rows.length + '건'], ['예약 인원', people + '명'], ['예약 금액(참가비×인원)', won(amount)], ['예약이 있는 일정', trips.length + '개']].forEach(([k, v]) => {
+        const d = el('div'); d.append(el('span', null, k), el('b', null, v)); sum.append(d);
+      });
+      body.append(sum);
+      if (!rows.length) { body.append(el('div', 'state', '이 조건에 맞는 예약이 아직 없습니다.')); }
+
+      /* 2) 일정 순위 */
+      if (rows.length) {
+        body.append(el('h2', 'sec', '어떤 일정을 많이 예약했나요'));
+        const top = trips[0], low = trips[trips.length - 1];
+        const hl = el('div', 'hl');
+        const card = (cls, k, t, sub) => { const d = el('div', cls); d.append(el('span', null, k), el('b', null, t), el('small', null, sub)); hl.append(d); };
+        const tripName = (o) => `${o.p.title} (${fmtShort(o.p.trip_date)})`;
+        card('best', '가장 많이 예약된 일정', tripName(top), `${top.people}명 · ${top.n}건`);
+        if (trips.length > 1) card('least', '예약이 가장 적은 일정 (예약이 있는 것 중)', tripName(low), `${low.people}명 · ${low.n}건`);
+        card(zero.length ? 'least' : '', '예약이 한 건도 없는 일정', zero.length + '개', zero.length ? '아래 [목록 보기]에서 확인' : '모든 일정에 예약이 있습니다');
+        body.append(hl);
+
+        const ol = el('ol', 'rank');
+        const max = top.people || 1;
+        trips.forEach((o, i) => {
+          const li = el('li', i === 0 ? 'top' : (i === trips.length - 1 && trips.length > 1 ? 'low' : null));
+          li.append(el('span', 'no', String(i + 1)));
+          const nm = el('span', 'nm', o.p.title); nm.append(el('small', null, `${fmtShort(o.p.trip_date)}${o.p.is_overseas ? ' · 해외' : ''}`));
+          const val = el('span', 'val', o.people + '명'); val.append(el('small', null, `${o.n}건 · ${won(o.amount)}`));
+          const tr = el('span', 'track'); const fill = el('span', 'fill'); fill.style.display = 'block'; fill.style.width = Math.max(3, Math.round(o.people / max * 100)) + '%'; tr.append(fill);
+          li.append(nm, val, tr);
+          ol.append(li);
+        });
+        body.append(ol);
+      }
+      if (zero.length) {
+        const d = el('details', 'zero'); d.append(el('summary', null, `예약이 한 건도 없는 일정 ${zero.length}개 — 목록 보기`));
+        const ul = el('ul'); zero.forEach((p) => ul.append(el('li', null, `${p.title} (${fmtShort(p.trip_date)})`)));
+        d.append(ul); body.append(d);
+      }
+
+      /* 3) 탑승지 */
+      if (rows.length) {
+        body.append(el('h2', 'sec', '어디에서 많이 탑승했나요 (차량 탑승지)'));
+        if (!places.length) {
+          body.append(el('div', 'state', '탑승지를 고른 예약이 없습니다.'));
+        } else {
+          const t = places[0], l = places[places.length - 1];
+          const hl = el('div', 'hl');
+          const d1 = el('div', 'best'); d1.append(el('span', null, '가장 많이 탑승한 곳'), el('b', null, t.name), el('small', null, `${t.people}명 · ${t.n}건`)); hl.append(d1);
+          if (places.length > 1) { const d2 = el('div', 'least'); d2.append(el('span', null, '가장 적게 탑승한 곳'), el('b', null, l.name), el('small', null, `${l.people}명 · ${l.n}건`)); hl.append(d2); }
+          body.append(hl);
+          const ol = el('ol', 'rank'); const max = t.people || 1; const tot = places.reduce((s, x) => s + x.people, 0) || 1;
+          places.forEach((o, i) => {
+            const li = el('li', i === 0 ? 'top' : (i === places.length - 1 && places.length > 1 ? 'low' : null));
+            li.append(el('span', 'no', String(i + 1)));
+            const val = el('span', 'val', o.people + '명'); val.append(el('small', null, `${o.n}건 · ${Math.round(o.people / tot * 100)}%`));
+            const tr = el('span', 'track'); const fill = el('span', 'fill'); fill.style.display = 'block'; fill.style.width = Math.max(3, Math.round(o.people / max * 100)) + '%'; tr.append(fill);
+            li.append(el('span', 'nm', o.name), val, tr);
+            ol.append(li);
+          });
+          body.append(ol);
+        }
+        if (noBoard) body.append(el('p', 'note', `※ 탑승지가 없는 일정(해외 등)의 예약 ${noBoard}명은 위 순위에 넣지 않았습니다. 같은 탑승지는 출발 시간이 달라도 한 곳으로 합쳤습니다.`));
+        else body.append(el('p', 'note', '※ 같은 탑승지는 출발 시간이 달라도 한 곳으로 합쳐서 셉니다.'));
+
+        /* 4) 월별 */
+        body.append(el('h2', 'sec', '출발 월별 예약 인원'));
+        const ol = el('ol', 'rank'); const max = Math.max(...monthsList.map((o) => o.people)) || 1;
+        monthsList.forEach((o) => {
+          const li = el('li');
+          li.append(el('span', 'no', ''));
+          const val = el('span', 'val', o.people + '명'); val.append(el('small', null, o.n + '건'));
+          const tr = el('span', 'track'); const fill = el('span', 'fill'); fill.style.display = 'block'; fill.style.width = Math.max(3, Math.round(o.people / max * 100)) + '%'; tr.append(fill);
+          li.append(el('span', 'nm', monthLabel(o.m)), val, tr);
+          ol.append(li);
+        });
+        body.append(ol);
+      }
+    }
+    paint();
+  }
+
   function draw(sales) {
     const sellable = packages.filter((p) => p.status === 'open' && daysLeft(p.trip_date) >= 0 && (p.remaining == null || p.remaining > 0));
 
+    const root = ensureShell(); // 아래 화면 구성은 [매출] 칸 안에 그립니다
     root.replaceChildren();
 
     /* 1) 판매 입력 */
