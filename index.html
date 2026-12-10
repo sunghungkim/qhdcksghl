@@ -343,7 +343,15 @@
     subEl.addEventListener('mouseenter', () => clearTimeout(subTimer));
     subEl.addEventListener('mouseleave', closeSubSoon);
   }
-  pilA.addEventListener('click', openSub); // 누르면 성지순례 일정 화면으로 가면서 칸 메뉴도 펼침 (휴대폰용)
+  // 누르면 성지순례 일정 화면으로 가면서 칸 메뉴도 펼침. 휴대폰(마우스 없음)에서는 한 번 더 누르면 닫힘.
+  pilA.addEventListener('click', () => { if (!canHover && subEl.classList.contains('on')) closeSub(); else openSub(); });
+  // 가운데 화면(iframe) 안을 누르거나 터치하면 닫힘 — iframe 안의 터치는 이 문서로 전달되지 않으므로 안쪽 문서에 직접 연결
+  $('frame').addEventListener('load', () => {
+    try {
+      const d = $('frame').contentDocument;
+      ['pointerdown', 'touchstart'].forEach((t) => d.addEventListener(t, closeSub, { passive: true }));
+    } catch (e) {}
+  });
   pilA.addEventListener('keydown', (ev) => { if (ev.key === 'ArrowDown') { ev.preventDefault(); openSub(); const f = subEl.querySelector('a'); if (f) f.focus(); } });
   subEl.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { closeSub(); pilA.focus(); } });
   document.addEventListener('click', (ev) => { if (!subEl.contains(ev.target) && !pilA.contains(ev.target)) closeSub(); });
