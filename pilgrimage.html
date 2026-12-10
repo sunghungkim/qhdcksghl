@@ -23,6 +23,7 @@
   .p-sec { margin-top: 30px; scroll-margin-top: 12px; }
   .p-sec:first-child { margin-top: 8px; }
   .reserve-box { display: grid; gap: 8px; }
+  .booked-note { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 14px 16px; border: 2px solid var(--brand); border-radius: 12px; background: #e3f3ec; color: var(--brand-dark); font-size: 1.1rem; font-weight: 700; }
   .people { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
   .people select { width: 7rem; min-height: 48px; padding: 0 12px; font: inherit; font-size: 1.1rem; font-weight: 700; cursor: pointer; }
   .reserve-panel { display: grid; gap: 14px; margin-top: 4px; padding: 16px; background: var(--sand); border-radius: 12px; }
@@ -114,9 +115,36 @@
     };
   }
 
+  // 로그인한 회원이 이미 예약한 일정(취소한 것은 제외)의 번호. load() 에서 채웁니다.
+  let bookedIds = new Set();
+  async function loadBooked() {
+    bookedIds = new Set();
+    const m = currentMember();
+    if (!m) return;
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/my_reservations`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_name: m.name, p_phone: m.phone, p_token: m.token || null }),
+      });
+      if (!res.ok) return;
+      const r = await res.json();
+      if (r && r.ok) (r.items || []).forEach((x) => { if (x.status !== 'canceled' && x.pilgrimage_id != null) bookedIds.add(x.pilgrimage_id); });
+    } catch (e) { /* 못 불러와도 일정 목록은 그대로 보여 줌 */ }
+  }
+
   function reserveBox(p) {
     const stops = stopsOf(p);
     const box = el('div', 'reserve-box');
+    if (bookedIds.has(p.id)) { // 이미 예약한 일정: 신청서 대신 안내
+      const done = el('div', 'booked-note');
+      done.append(el('span', null, '✔ 이미 예약한 일정입니다'));
+      const go = el('button', 'btn ghost small', '내 예약 보기'); go.type = 'button';
+      go.addEventListener('click', () => topGo('#reserve'));
+      done.append(go);
+      box.append(done);
+      return box;
+    }
     const open = el('button', 'btn', '예약 신청서 쓰기'); open.type = 'button';
     open.setAttribute('aria-expanded', 'false');
     box.append(open);
@@ -254,6 +282,7 @@
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const r = await res.json();
         if (r.ok) {
+          bookedIds.add(p.id); // 같은 화면에서 바로 또 눌러 중복 예약하지 않게
           say('예약 신청이 되었습니다. 입금하신 뒤 내 예약에서 [입금 완료]를 눌러 주세요.' + (chosen ? ' (탑승지: ' + chosen + ')' : ''), 'ok', '내 예약 보기', '#reserve');
           const pay = el('button', 'btn small', '입금 계좌 보기'); pay.type = 'button'; pay.style.marginLeft = '10px';
           const payOpts = payInfo(p, people, chosen);
@@ -273,7 +302,7 @@
       } catch (e) {
         say('예약하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'err');
       }
-      b.disabled = false;
+      b.disabled = bookedIds.has(p.id);
     });
     return box;
   }
@@ -329,6 +358,7 @@
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const all = await res.json();
+      await loadBooked(); // 이 회원이 이미 예약한 일정 표시용
 
       const today = new Date();
       const ty = today.getFullYear(), tm = today.getMonth() + 1;

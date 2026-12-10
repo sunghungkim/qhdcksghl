@@ -50,7 +50,7 @@ Look (2026-11): `login.html` draws a 일주문 gate (inline SVG roof + 단청 br
 
 ## 성지순례 일정 page sections (2026-12)
 
-The reservation form's 인원 is a `<select>` of 1–8명 (`MAX_PEOPLE` in `pilgrimage.html`), not a free number input; more than 8 must call. The server RPC itself still accepts larger numbers.
+A logged-in member's already-booked trips show "✔ 이미 예약한 일정입니다" (+ 내 예약 보기) instead of the 예약 신청서 button: `pilgrimage.html` `loadBooked()` calls `my_reservations` (which now also returns `pilgrimage_id`) and skips `canceled` ones. The reservation form's 인원 is a `<select>` of 1–8명 (`MAX_PEOPLE` in `pilgrimage.html`), not a free number input; more than 8 must call. The server RPC itself still accepts larger numbers.
 
 `pilgrimage.html` hides schedules whose `trip_date` is before today (client-side filter; rows and their reservations/sales stay in the DB — nothing is deleted). The rest is split into boxes (`.p-sec`, each paginated 5/page via `paginate(..., {noScroll:true})`): **this month and next month always show** (with "아직 등록된 일정이 없습니다" when empty), later months appear only when they have rows, and **해외 일정** comes last (always shown; empty note when none). Overseas = column `pilgrimages.is_overseas boolean default false`, set with the checkbox in `menu.html` (admin edit form). Search shows only boxes with hits. **Submenu:** `index.html` adds a dropdown (`#subnav`, fixed-position so the phone's scrolling nav doesn't clip it) under the 성지순례 일정 menu item — opens on hover (hover devices) or click/tap, closes on outside click / iframe click (window blur) / Esc. Its items (이번 달, 다음 달, later months that have trips, 해외 일정) are built from a small `pilgrimages` fetch using the same rules as the page; each links to `#pilgrimage:m2027-02` / `#pilgrimage:overseas`, which loads `pilgrimage.html?to=…` (or, if that page is already showing, calls its `window.jumpTo(key)` without reloading). Section ids are `sec-m<YYYY-MM>` / `sec-overseas`. The `:jump` regex in `open()` now allows digits.
 
@@ -60,7 +60,7 @@ The reservation form's 인원 is a `<select>` of 1–8명 (`MAX_PEOPLE` in `pilg
 - Render DB/user data with `textContent`/DOM builders, never `innerHTML` (every page follows this). The global `[hidden] { display: none !important }` in `theme.css` is relied on.
 - Photos/video of 법회 show congregants' faces and donor names (등 이름표); the owner has been warned — don't publish more without asking.
 - A bulk regex edit once silently deleted a whole block of the home page; after scripted multi-line edits, re-open the page and check it.
-- Editing wording: `story.js` (역사 text), `carousel.js` (`HOME_SLIDES`), `flyers.js` (`FLYERS`: flyer photos for 성지순례 page + popup), `popup.js` (`POPUP`), `temple.html` (`LINKS`), `index.html` (`PAGES`, tagline).
+- Editing wording: `story.js` (역사 text), `carousel.js` (`HOME_SLIDES`), `flyers.js` (`FLYERS`: flyer photos for 성지순례 page + popup), `popup.js` (`POPUPS`: several home popups shown one after another — 12월 flyers, 1월, 오대산, 백두산, 부탄; each has its own id and "오늘 하루 보지 않기"), `temple.html` (`LINKS`), `index.html` (`PAGES`, tagline).
 
 ## Git
 
